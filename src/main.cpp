@@ -81,10 +81,6 @@ uint32_t match_start_time = 0;
 int score = 0;
 const int MATCH_DURATION = 100;
 
-bool thermo_active = false;
-bool noisette_prise = false;
-bool noisette_tourne = false;
-
 const std::vector<const char *> main_menu_items = {"DEBUT MATCH", "TEST SERVO", "TEST MOTEUR"};
 const std::vector<const char *> motor_menu_items = {"LANCER CALIBRATION", "MOTEUR 1", "MOTEUR 2", "MOTEUR 3"};
 
@@ -115,10 +111,10 @@ void draw_header(const char *title, Pen text_pen)
     graphics.line(Point(20, 60), Point(220, 60));
 }
 
-void draw_item(int index, const char *label, bool active, bool is_toggle = false)
+void draw_item(int display_index, int item_index, const char *label, bool active, bool is_toggle = false)
 {
-    int y_pos = 70 + (index * 55);
-    if (index == selected_item)
+    int y_pos = 70 + (display_index * 55);
+    if (item_index == selected_item)
     {
         graphics.set_pen(active && is_toggle ? graphics.create_pen(255, 0, 0) : graphics.create_pen(0, 255, 0));
         graphics.rectangle(Rect(10, y_pos - 5, 220, 50));
@@ -180,7 +176,7 @@ int main()
                 rclc_publisher_init_default(
                     &publisher, &node,
                     ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, Int32),
-                    "actions_robot");
+                    "pico_cmd");
                 ros_connected = true;
             }
 
@@ -208,7 +204,7 @@ int main()
             selected_team = NONE;
             draw_header("MENU PRINCIPAL", WHITE);
             for (int i = 0; i < (int)main_menu_items.size(); i++)
-                draw_item(i, main_menu_items[i], false);
+                draw_item(i, i, main_menu_items[i], false);
             if (btn_a.raw())
             {
                 selected_item = (selected_item - 1 + 3) % 3;
@@ -235,8 +231,8 @@ int main()
         else if (current_page == TEAM_SELECTION)
         {
             draw_header("CHOIX EQUIPE", WHITE);
-            draw_item(0, "EQUIPE BLEUE", (selected_item == 0));
-            draw_item(1, "EQUIPE JAUNE", (selected_item == 1));
+            draw_item(0, 0, "EQUIPE BLEUE", (selected_item == 0));
+            draw_item(1, 1, "EQUIPE JAUNE", (selected_item == 1));
             if (btn_a.raw() || btn_b.raw())
             {
                 selected_item = 1 - selected_item;
@@ -332,27 +328,36 @@ int main()
         else if (current_page == TEST_SERVO)
         {
             draw_header("TEST SERVO", WHITE);
-            draw_item(0, thermo_active ? "DESACTIVER THERMO" : "ACTIVER THERMO", thermo_active, true);
-            draw_item(1, noisette_prise ? "POSER NOISETTE" : "PRENDRE NOISETTE", noisette_prise, true);
-            draw_item(2, noisette_tourne ? "STOP TOURNER" : "TOURNER NOISETTE", noisette_tourne, true);
+            const char *servo_labels[] = {
+                "REPOS", "PRENDRE", "POSER", "TOURNER_DD", "TOURNER_DC",
+                "TOURNER_GC", "TOURNER_GG", "RANGE_CURSEURS", "BAISSE_CURSEURS", "SALUER"};
+            const int servo_values[] = {50, 51, 52, 53, 54, 55, 56, 57, 58, 59};
+            int num_items = 10;
+
+            int first_visible = selected_item - 1;
+            if (first_visible < 0)
+                first_visible = 0;
+            if (first_visible > num_items - 3)
+                first_visible = num_items - 3;
+
+            for (int i = 0; i < 3 && (first_visible + i) < num_items; i++)
+            {
+                draw_item(i, first_visible + i, servo_labels[first_visible + i], false);
+            }
+
             if (btn_a.raw())
             {
-                selected_item = (selected_item - 1 + 3) % 3;
+                selected_item = (selected_item - 1 + num_items) % num_items;
                 sleep_ms(200);
             }
             if (btn_b.raw())
             {
-                selected_item = (selected_item + 1) % 3;
+                selected_item = (selected_item + 1) % num_items;
                 sleep_ms(200);
             }
             if (btn_y.raw())
             {
-                if (selected_item == 0)
-                    thermo_active = !thermo_active;
-                if (selected_item == 1)
-                    noisette_prise = !noisette_prise;
-                if (selected_item == 2)
-                    noisette_tourne = !noisette_tourne;
+                envoyer_micro_ros(servo_values[selected_item]);
                 sleep_ms(200);
             }
             if (btn_x.raw())
@@ -366,16 +371,28 @@ int main()
         else if (current_page == TEST_MOTEUR)
         {
             draw_header("TEST MOTEUR", WHITE);
-            for (int i = 0; i < 4; i++)
-                draw_item(i, motor_menu_items[i], false);
+            int num_items = motor_menu_items.size();
+            int first_visible = selected_item - 1;
+            if (first_visible < 0)
+                first_visible = 0;
+            if (first_visible > num_items - 3)
+                first_visible = num_items - 3;
+            if (first_visible < 0)
+                first_visible = 0;
+
+            for (int i = 0; i < 3 && (first_visible + i) < num_items; i++)
+            {
+                draw_item(i, first_visible + i, motor_menu_items[first_visible + i], false);
+            }
+
             if (btn_a.raw())
             {
-                selected_item = (selected_item - 1 + 4) % 4;
+                selected_item = (selected_item - 1 + num_items) % num_items;
                 sleep_ms(200);
             }
             if (btn_b.raw())
             {
-                selected_item = (selected_item + 1) % 4;
+                selected_item = (selected_item + 1) % num_items;
                 sleep_ms(200);
             }
             if (btn_x.raw())
